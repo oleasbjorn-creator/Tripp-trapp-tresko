@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="no">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tripp Trapp Tresko</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .app {
+      width: min(520px, 92vw);
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      letter-spacing: 0.2px;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .status {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.10);
+      flex: 1 1 260px;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex: 0 0 auto;
+    }
+    button {
+      appearance: none;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(255,255,255,0.08);
+      color: inherit;
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.04s ease, background 0.12s ease;
+    }
+    button:hover { background: rgba(255,255,255,0.12); }
+    button:active { transform: translateY(1px); }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .cell {
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      font-size: clamp(42px, 7vw, 70px);
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.10);
+      user-select: none;
+      cursor: pointer;
+      transition: background 0.12s ease, transform 0.04s ease;
+    }
+    .cell:hover { background: rgba(255,255,255,0.10); }
+    .cell:active { transform: translateY(1px); }
+    .cell.disabled { cursor: not-allowed; opacity: 0.75; }
+    .cell.win {
+      outline: 3px solid rgba(34,197,94,0.9);
+      background: rgba(34,197,94,0.15);
+    }
+
+    .footer {
+      margin-top: 12px;
+      font-size: 13px;
+      opacity: 0.85;
+      line-height: 1.35;
+    }
+    .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 2px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(255,255,255,0.06);
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>Tripp Trapp Tresko</h1>
+
+    <div class="row">
+      <div class="status" id="status">Spiller <strong>X</strong> sin tur.</div>
+      <div class="controls">
+        <button id="resetBtn" type="button">Start på nytt</button>
+      </div>
+    </div>
+
+    <section class="board" id="board" aria-label="Spillbrett">
+      <!-- celler lages av JS -->
+    </section>
+
+    <div class="footer">
+      Tips: Klikk en rute for å sette <span class="kbd">X</span> eller <span class="kbd">O</span>.
+      Førstemann til tre på rad vinner.
+    </div>
+  </main>
+
+  <script>
+    // --- Spilltilstand ---
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const resetBtn = document.getElementById("resetBtn");
+
+    let board = Array(9).fill(null); // null | "X" | "O"
+    let current = "X";
+    let gameOver = false;
+
+    const winPatterns = [
+      [0,1,2],[3,4,5],[6,7,8],  // rader
+      [0,3,6],[1,4,7],[2,5,8],  // kolonner
+      [0,4,8],[2,4,6]           // diagonaler
+    ];
+
+    function render() {
+      boardEl.innerHTML = "";
+
+      board.forEach((value, idx) => {
+        const cell = document.createElement("button");
+        cell.className = "cell";
+        cell.type = "button";
+        cell.setAttribute("aria-label", `Rute ${idx + 1}`);
+        cell.textContent = value ?? "";
+
+        if (gameOver || value) cell.classList.add("disabled");
+
+        cell.addEventListener("click", () => handleMove(idx));
+        boardEl.appendChild(cell);
+      });
+    }
+
+    function setStatus(html) {
+      statusEl.innerHTML = html;
+    }
+
+    function checkWinner() {
+      for (const [a,b,c] of winPatterns) {
+        const v = board[a];
+        if (v && v === board[b] && v === board[c]) {
+          return { winner: v, line: [a,b,c] };
+        }
+      }
+      return null;
+    }
+
+    function isDraw() {
+      return board.every(x => x !== null);
+    }
+
+    function highlightWinningLine(line) {
+      // etter render: finn knappene og marker vinnerlinja
+      const cells = [...boardEl.querySelectorAll(".cell")];
+      line.forEach(i => cells[i].classList.add("win"));
+    }
+
+    function handleMove(idx) {
+      if (gameOver) return;
+      if (board[idx] !== null) return;
+
+      board[idx] = current;
+      render();
+
+      const result = checkWinner();
+      if (result) {
+        gameOver = true;
+        setStatus(`🎉 Spiller <strong>${result.winner}</strong> vinner!`);
+        highlightWinningLine(result.line);
+        return;
+      }
+
+      if (isDraw()) {
+        gameOver = true;
+        setStatus("🤝 Uavgjort! Ingen vant denne runden.");
+        return;
+      }
+
+      current = (current === "X") ? "O" : "X";
+      setStatus(`Spiller <strong>${current}</strong> sin tur.`);
+    }
+
+    function resetGame() {
+      board = Array(9).fill(null);
+      current = "X";
+      gameOver = false;
+      setStatus(`Spiller <strong>${current}</strong> sin tur.`);
+      render();
+    }
+
+    resetBtn.addEventListener("click", resetGame);
+
+    // init
+    resetGame();
+  </script>
+</body>
+</html>
